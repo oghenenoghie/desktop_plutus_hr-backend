@@ -400,7 +400,9 @@ def test_auditor_can_read_expenses_but_cannot_reimburse_or_change_policy() -> No
     assert delete_policy.status_code == 403
 
 
-def test_payroll_manager_can_reject_pending_loan_and_terminal_loan_cannot_be_decided_again() -> (\n    None\n):
+def test_payroll_manager_can_reject_pending_loan_and_terminal_loan_cannot_be_decided_again() -> (
+    None
+):
     org_id = create_org()
     email = "rejected-borrower@example.com"
     account_id = create_account_with_membership(org_id, Role.EMPLOYEE, email=email)
@@ -434,7 +436,9 @@ def test_manager_cannot_reject_loan_for_employee_outside_reporting_line() -> Non
     create_employee(org_id, account_id=manager_account_id, employee_number="MGR-LOAN")
 
     employee_email = "unrelated-loan-employee@example.com"
-    employee_account_id = create_account_with_membership(\n        org_id, Role.EMPLOYEE, email=employee_email\n    )
+    employee_account_id = create_account_with_membership(
+        org_id, Role.EMPLOYEE, email=employee_email
+    )
     create_employee(org_id, account_id=employee_account_id, employee_number="EMP-UNRELATED-LOAN")
     employee_headers = auth_headers(login(employee_email)["access_token"])
     manager_headers = auth_headers(login(manager_email)["access_token"])
