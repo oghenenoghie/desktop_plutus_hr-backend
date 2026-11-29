@@ -35,6 +35,7 @@ from app.models.payslip import Payslip
 from app.models.statutory_liability import StatutoryLiability
 from app.models.union_membership import UnionMembership, UnionMembershipStatus
 from app.services import engine_payroll
+from app.services.chart_accounts import seed_default_chart_of_accounts
 from app.services.employee_history import earliest_compensation_change_in_period
 from app.services.jurisdiction import organisation_country, rules_for_organisation, uses_engine
 from app.services.posting import post_journal
@@ -802,6 +803,10 @@ def generate_pay_run_liabilities(
 def run_pay_run(
     db: Session, *, org_id: uuid.UUID, pay_run: PayRun, employees: Sequence[Employee]
 ) -> PayRun:
+    # Test-created and pre-onboarding organisations may not have gone through
+    # signup's accounting-settings hook. Seed idempotently before any payroll
+    # posting so legacy statutory accruals (notably NSITF) have chart accounts.
+    seed_default_chart_of_accounts(db, org_id=org_id)
     """Process every employee in a pay run and lock it. The whole run is one
     transaction (the caller's tenant_session): a single missing TIN or
     computation error rolls back every payslip and ledger entry the run
