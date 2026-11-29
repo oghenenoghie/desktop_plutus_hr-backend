@@ -780,6 +780,10 @@ def generate_pay_run_liabilities(
 ) -> list[StatutoryLiability]:
     """The run's statutory liabilities: Nigeria's schemes, or an engine
     country's lines and payroll levies."""
+    # Payroll can also be generated off-cycle (for example, final settlement),
+    # which bypasses run_pay_run. Seed here, at the shared liability boundary,
+    # so every payroll path has the chart accounts its statutory postings need.
+    seed_default_chart_of_accounts(db, org_id=org_id)
     country = organisation_country(db, org_id)
     if uses_engine(country):
         rule_set = engine_payroll.rule_set_for(
@@ -803,10 +807,6 @@ def generate_pay_run_liabilities(
 def run_pay_run(
     db: Session, *, org_id: uuid.UUID, pay_run: PayRun, employees: Sequence[Employee]
 ) -> PayRun:
-    # Test-created and pre-onboarding organisations may not have gone through
-    # signup's accounting-settings hook. Seed idempotently before any payroll
-    # posting so legacy statutory accruals (notably NSITF) have chart accounts.
-    seed_default_chart_of_accounts(db, org_id=org_id)
     """Process every employee in a pay run and lock it. The whole run is one
     transaction (the caller's tenant_session): a single missing TIN or
     computation error rolls back every payslip and ledger entry the run
