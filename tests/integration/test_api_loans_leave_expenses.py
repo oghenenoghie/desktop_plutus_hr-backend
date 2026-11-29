@@ -454,7 +454,11 @@ def test_manager_cannot_reject_loan_for_employee_outside_reporting_line() -> Non
     rejected = client.post(f"/api/v1/loans/{loan_id}/reject", headers=manager_headers)
     assert rejected.status_code == 403, rejected.text
 
-    # The unauthorised decision must leave the loan pending.
-    still_pending = client.get(f"/api/v1/loans/{loan_id}", headers=employee_headers)
-    assert still_pending.status_code == 200
-    assert still_pending.json()["status"] == "pending"
+    # The unauthorised decision must leave the loan pending. Verify through
+    # the payroll-manager list endpoint, because employees cannot read the
+    # administrative loan detail endpoint.
+    payroll_headers = _admin_headers(org_id, email="loan-verification-admin@example.com")
+    listing = client.get("/api/v1/loans", headers=payroll_headers)
+    assert listing.status_code == 200, listing.text
+    loan = next(row for row in listing.json() if row["id"] == loan_id)
+    assert loan["status"] == "pending"
