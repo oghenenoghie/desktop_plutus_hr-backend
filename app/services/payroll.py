@@ -398,6 +398,9 @@ def process_employee_payslip(
     """
     if require_tin:
         ensure_tin_present(employee.tin)
+    # Final settlement calls this directly rather than run_pay_run, so seed
+    # before the payslip journal is posted on either payroll path.
+    seed_default_chart_of_accounts(db, org_id=org_id)
     if extra_other_earnings_minor < 0:
         raise ValueError("extra_other_earnings_minor must not be negative")
 
@@ -780,10 +783,6 @@ def generate_pay_run_liabilities(
 ) -> list[StatutoryLiability]:
     """The run's statutory liabilities: Nigeria's schemes, or an engine
     country's lines and payroll levies."""
-    # Payroll can also be generated off-cycle (for example, final settlement),
-    # which bypasses run_pay_run. Seed here, at the shared liability boundary,
-    # so every payroll path has the chart accounts its statutory postings need.
-    seed_default_chart_of_accounts(db, org_id=org_id)
     country = organisation_country(db, org_id)
     if uses_engine(country):
         rule_set = engine_payroll.rule_set_for(
