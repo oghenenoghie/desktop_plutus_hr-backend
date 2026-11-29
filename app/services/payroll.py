@@ -779,7 +779,13 @@ def generate_pay_run_liabilities(
     employees_by_id: dict[uuid.UUID, Employee],
 ) -> list[StatutoryLiability]:
     """The run's statutory liabilities: Nigeria's schemes, or an engine
-    country's lines and payroll levies."""
+    country's lines and payroll levies.
+
+    Seed here as well as at normal pay-run entry: off-cycle paths such as
+    final settlement call this function directly and must have the statutory
+    payable accounts before posting their accruals.
+    """
+    seed_default_chart_of_accounts(db, org_id=org_id)
     country = organisation_country(db, org_id)
     if uses_engine(country):
         rule_set = engine_payroll.rule_set_for(
@@ -803,10 +809,6 @@ def generate_pay_run_liabilities(
 def run_pay_run(
     db: Session, *, org_id: uuid.UUID, pay_run: PayRun, employees: Sequence[Employee]
 ) -> PayRun:
-    # Test-created and pre-onboarding organisations may not have gone through
-    # signup's accounting-settings hook. Seed idempotently before any payroll
-    # posting so legacy statutory accruals (notably NSITF) have chart accounts.
-    seed_default_chart_of_accounts(db, org_id=org_id)
     """Process every employee in a pay run and lock it. The whole run is one
     transaction (the caller's tenant_session): a single missing TIN or
     computation error rolls back every payslip and ledger entry the run
@@ -818,6 +820,9 @@ def run_pay_run(
     steps (app/services/pay_run_lifecycle.py) only ever dry-run compute via
     simulate_payslip; lock_pay_run is what calls this for real.
     """
+    # Normal pay runs seed before payslip postings. The liability generator
+    # repeats this idempotently for off-cycle paths such as final settlement.
+    seed_default_chart_of_accounts(db, org_id=org_id)
     payslips = [
         process_employee_payslip(
             db,
