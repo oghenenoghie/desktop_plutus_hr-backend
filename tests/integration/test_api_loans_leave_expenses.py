@@ -400,7 +400,9 @@ def test_auditor_can_read_expenses_but_cannot_reimburse_or_change_policy() -> No
     assert delete_policy.status_code == 403
 
 
-def test_payroll_manager_can_reject_pending_loan_and_terminal_loan_cannot_be_decided_again() -> None:
+def test_payroll_manager_can_reject_pending_loan_and_terminal_loan_cannot_be_decided_again() -> (
+    None
+):
     org_id = create_org()
     email = "rejected-borrower@example.com"
     account_id = create_account_with_membership(org_id, Role.EMPLOYEE, email=email)
@@ -434,7 +436,9 @@ def test_manager_cannot_reject_loan_for_employee_outside_reporting_line() -> Non
     create_employee(org_id, account_id=manager_account_id, employee_number="MGR-LOAN")
 
     employee_email = "unrelated-loan-employee@example.com"
-    employee_account_id = create_account_with_membership(org_id, Role.EMPLOYEE, email=employee_email)
+    employee_account_id = create_account_with_membership(
+        org_id, Role.EMPLOYEE, email=employee_email
+    )
     create_employee(org_id, account_id=employee_account_id, employee_number="EMP-UNRELATED-LOAN")
     employee_headers = auth_headers(login(employee_email)["access_token"])
     manager_headers = auth_headers(login(manager_email)["access_token"])
@@ -450,7 +454,11 @@ def test_manager_cannot_reject_loan_for_employee_outside_reporting_line() -> Non
     rejected = client.post(f"/api/v1/loans/{loan_id}/reject", headers=manager_headers)
     assert rejected.status_code == 403, rejected.text
 
-    # The unauthorised decision must leave the loan pending.
-    still_pending = client.get(f"/api/v1/loans/{loan_id}", headers=employee_headers)
-    assert still_pending.status_code == 200
-    assert still_pending.json()["status"] == "pending"
+    # The unauthorised decision must leave the loan pending. Verify through
+    # the payroll-manager list endpoint, because employees cannot read the
+    # administrative loan detail endpoint.
+    payroll_headers = _admin_headers(org_id, email="loan-verification-admin@example.com")
+    listing = client.get("/api/v1/loans", headers=payroll_headers)
+    assert listing.status_code == 200, listing.text
+    loan = next(row for row in listing.json() if row["id"] == loan_id)
+    assert loan["status"] == "pending"
