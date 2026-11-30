@@ -47,6 +47,31 @@ def get_ledger_entries(
     )
 
 
+@router.get("/accounts/{account_code}/ledger", response_model=AccountLedgerOut)
+def get_account_ledger(
+    account_code: str,
+    from_date: date | None = None,
+    to_date: date | None = None,
+    limit: int = 500,
+    db: Session = Depends(get_tenant_db),
+    claims: TokenClaims = Depends(_MANAGE),
+) -> AccountLedgerOut:
+    if from_date is not None and to_date is not None and from_date > to_date:
+        raise HTTPException(status_code=400, detail="from_date cannot be after to_date")
+    try:
+        return account_ledger(
+            db,
+            org_id=claims.org_id,
+            account_code=account_code,
+            from_date=from_date,
+            to_date=to_date,
+            limit=limit,
+        )
+    except ValueError as exc:
+        code = 404 if str(exc) == "account not found" else 400
+        raise HTTPException(status_code=code, detail=str(exc)) from exc
+
+
 @router.get("/trial-balance", response_model=list[TrialBalanceLine])
 def get_trial_balance(
     db: Session = Depends(get_tenant_db), claims: TokenClaims = Depends(_MANAGE)
