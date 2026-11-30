@@ -8,6 +8,7 @@ from tests.integration.api_helpers import (
     create_org,
     login,
     login_with_mfa,
+    post_manual_journal_for_test,
 )
 
 
@@ -167,8 +168,6 @@ def test_payroll_ledger_entries_carry_the_employees_department() -> None:
 
 def test_account_ledger_returns_brought_forward_and_running_balances() -> None:
     _org_id, headers = _seed_org_with_accounts("gl-account-ledger@example.com")
-    from tests.integration.api_helpers import post_manual_journal_for_test
-
     post_manual_journal_for_test(
         headers,
         description="Opening cash movement",
