@@ -234,7 +234,10 @@ def create_department(
 def post_manual_journal_for_test(
     headers: dict[str, str], *, description: str, lines: list[dict[str, Any]]
 ) -> uuid.UUID:
-    """Seed ledger activity through the posting engine for unrelated API tests."""
+    """Seed ledger activity through the posting engine, without exercising
+    the public manual-journal approval API. Use this only for tests whose
+    subject is a different accounting workflow.
+    """
     claims = decode_token(headers["Authorization"].removeprefix("Bearer "), expected_type="access")
     with tenant_session(claims.org_id, claims.account_id, claims.role) as db:
         journal = post_journal(
