@@ -17,7 +17,16 @@ from app.core.security import TokenClaims, create_access_token, decode_token, ha
 from app.domain.accounting.posting_rules import PostingLine
 from app.domain.payroll.frequency import PayFrequency
 from app.main import app
-from app.models import Account, Department, Employee, EmploymentType, JournalSourceType, Membership, Organisation, Role
+from app.models import (
+    Account,
+    Department,
+    Employee,
+    EmploymentType,
+    JournalSourceType,
+    Membership,
+    Organisation,
+    Role,
+)
 from app.services.posting import post_journal, today_lagos
 
 client = TestClient(app)
