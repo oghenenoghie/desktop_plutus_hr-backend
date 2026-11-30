@@ -11,7 +11,7 @@ from app.domain.inventory.accounting import bill_legs
 from app.domain.payroll.wht import compute_wht
 from app.models.bill import Bill, BillPayment, BillStatus
 from app.models.chart_account import AccountType, ChartAccount
-from app.models.journal_entry import JournalEntry, JournalSourceType
+from app.models.journal_entry import JournalSourceType
 from app.models.ledger import LedgerEntry
 from app.services.inventory_accounting import billable_receipt
 from app.services.jurisdiction import organisation_country
@@ -128,9 +128,7 @@ def approve_bill(
         )
     lines = [
         PostingLine(
-            account=resolve_default_posting_code(
-                db, org_id=bill.org_id, default_code=leg.account
-            ),
+            account=resolve_default_posting_code(db, org_id=bill.org_id, default_code=leg.account),
             debit_minor=max(0, leg.amount_minor),
             credit_minor=max(0, -leg.amount_minor),
         )
