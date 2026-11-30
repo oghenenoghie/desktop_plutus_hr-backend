@@ -198,12 +198,16 @@ def void_invoice(
         return invoice
 
     if invoice.status == InvoiceStatus.PAID:
-        raise ValueError("a paid invoice cannot be voided; issue a credit note and record any refund")
+        raise ValueError(
+            "a paid invoice cannot be voided; issue a credit note and record any refund"
+        )
     if invoice.status != InvoiceStatus.SENT:
         raise ValueError(f"invoice is {invoice.status.value} and cannot be voided")
 
     if total_credited(db, invoice.id) > 0:
-        raise ValueError("an invoice with credit notes cannot be voided; reverse the credit-note workflow first")
+        raise ValueError(
+            "an invoice with credit notes cannot be voided; reverse the credit-note workflow first"
+        )
 
     journal_id = db.scalar(
         select(JournalEntry.id).where(
