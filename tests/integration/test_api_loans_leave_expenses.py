@@ -57,8 +57,10 @@ def test_employee_requests_loan_and_admin_can_see_and_cancel_it() -> None:
     assert len(listing.json()) == 1
 
     cancel = client.post(f"/api/v1/loans/{loan['id']}/cancel", headers=admin_headers)
-    assert cancel.status_code == 200
-    assert cancel.json()["status"] == "cancelled"
+    assert cancel.status_code == 400
+    assert "disbursed loan cannot be cancelled" in cancel.json()["detail"]
+    remaining_loans = client.get("/api/v1/loans", headers=admin_headers).json()
+    assert next(item for item in remaining_loans if item["id"] == loan["id"])["status"] == "active"
 
 
 def test_employee_cannot_request_a_second_active_loan() -> None:
