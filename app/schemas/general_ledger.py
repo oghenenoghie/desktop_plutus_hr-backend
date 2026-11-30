@@ -61,7 +61,7 @@ class JournalEntryCreate(BaseModel):
     description: str
     lines: list[JournalEntryLineCreate]
 
- 
+
 class AccountLedgerLine(BaseModel):
     id: uuid.UUID
     journal_entry_id: uuid.UUID
