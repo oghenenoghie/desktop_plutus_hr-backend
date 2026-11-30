@@ -1,4 +1,5 @@
 from app.models import Role
+from app.services.posting import today_lagos
 from tests.integration.api_helpers import (
     auth_headers,
     client,
