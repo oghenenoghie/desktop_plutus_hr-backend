@@ -7,7 +7,7 @@ import sqlalchemy as sa
 
 
 revision: str = "20261130acctcats"
-down_revision: Union[str, Sequence[str], None] = "20261130manualjournal"
+down_revision: Union[str, Sequence[str], None] = "20261130postingmaps"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
