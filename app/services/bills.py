@@ -14,6 +14,7 @@ from app.models.chart_account import AccountType, ChartAccount
 from app.services.accounting_categories import validate_category_for_document
 from app.models.journal_entry import JournalSourceType
 from app.models.ledger import LedgerEntry
+from app.services.accounting_categories import validate_category_for_document
 from app.services.inventory_accounting import billable_receipt
 from app.services.jurisdiction import organisation_country
 from app.services.posting import post_journal, reverse_journal, today_lagos
