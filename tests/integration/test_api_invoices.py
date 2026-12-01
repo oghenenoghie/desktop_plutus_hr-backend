@@ -345,3 +345,51 @@ def test_the_invoice_prints_our_tin_at_the_top_and_its_vat() -> None:
     assert b"RC 1234567" in content
     assert b"Ghana VAT 15%" in content
     assert b"1,150,000.00 NGN" in content
+
+
+def test_invoice_can_be_classified_by_an_income_category_and_rejects_wrong_account() -> None:
+    headers, customer_id = _setup("invoice-category-link@example.com")
+    accounts = client.get("/api/v1/chart-of-accounts", headers=headers).json()
+    revenue = next(account for account in accounts if account["code"] == "revenue")
+    category = client.post(
+        "/api/v1/accounting-categories",
+        headers=headers,
+        json={
+            "category_type": "income",
+            "code": "CONSULTING_FEES",
+            "name": "Consulting fees",
+            "chart_account_id": revenue["id"],
+        },
+    )
+    assert category.status_code == 201, category.text
+    created = client.post(
+        "/api/v1/invoices",
+        headers=headers,
+        json={
+            "customer_id": customer_id,
+            "invoice_number": "CAT-2001",
+            "issue_date": "2026-09-01",
+            "due_date": "2026-09-30",
+            "revenue_account_code": "revenue",
+            "accounting_category_id": category.json()["id"],
+            "amount_minor": 80_000,
+        },
+    )
+    assert created.status_code == 201, created.text
+    assert created.json()["accounting_category_id"] == category.json()["id"]
+
+    mismatched = client.post(
+        "/api/v1/invoices",
+        headers=headers,
+        json={
+            "customer_id": customer_id,
+            "invoice_number": "CAT-2002",
+            "issue_date": "2026-09-01",
+            "due_date": "2026-09-30",
+            "revenue_account_code": "sales_returns",
+            "accounting_category_id": category.json()["id"],
+            "amount_minor": 80_000,
+        },
+    )
+    assert mismatched.status_code == 400, mismatched.text
+    assert "does not map" in mismatched.json()["detail"]
