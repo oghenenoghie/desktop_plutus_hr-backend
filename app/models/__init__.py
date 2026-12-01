@@ -26,6 +26,7 @@ from app.models.benefit import (
     BenefitPlan,
 )
 from app.models.bill import Bill, BillPayment, BillStatus
+from app.models.bill_attachment import BillAttachment
 from app.models.branch import Branch
 from app.models.budget import Budget, BudgetLine
 from app.models.candidate import Candidate, CandidateStatus
@@ -174,6 +175,7 @@ __all__ = [
     "BenefitFrequency",
     "BenefitPlan",
     "Bill",
+    "BillAttachment",
     "BillPayment",
     "BillStatus",
     "Branch",
