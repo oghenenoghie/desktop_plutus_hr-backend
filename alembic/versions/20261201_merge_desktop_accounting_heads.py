@@ -7,7 +7,7 @@ from alembic import op
 
 revision: str = "20261201desktopacctmerge"
 down_revision: Union[str, Sequence[str], None] = (
-    "20261201billattachdesk",
+    "20261202directexpdesk",
     "20261201desktopinvoicecat",
 )
 branch_labels: Union[str, Sequence[str], None] = None
