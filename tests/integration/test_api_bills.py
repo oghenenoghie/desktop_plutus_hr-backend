@@ -321,4 +321,3 @@ def test_partially_paid_bill_void_reverses_payment_and_approval_journals() -> No
     assert by_account["contractor_expense"]["balance_minor"] == 0
     assert by_account["accounts_payable"]["balance_minor"] == 0
     assert by_account["cash"]["balance_minor"] == 0
-
