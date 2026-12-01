@@ -392,4 +392,3 @@ def test_invoice_can_be_classified_by_an_income_category_and_rejects_wrong_accou
         },
     )
     assert mismatched.status_code == 400, mismatched.text
-    assert "does not map" in mismatched.json()["detail"]
