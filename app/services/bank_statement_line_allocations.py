@@ -8,6 +8,7 @@ from app.models.bank_statement_line_allocation import BankStatementLineAllocatio
 from app.models.company_bank_account import CompanyBankAccount
 from app.models.ledger import LedgerEntry
 from app.services.accounting_periods import PeriodLockedError, require_open_period
+from app.services.bank_reconciliation_sessions import ensure_statement_line_editable
 
 
 def allocate_statement_line(
