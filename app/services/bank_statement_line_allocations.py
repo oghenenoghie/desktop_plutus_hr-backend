@@ -48,6 +48,7 @@ def allocate_statement_line(
             .with_for_update()
         )
     )
+    ensure_statement_line_editable(db, line)
     if existing or line.matched_ledger_entry_id is not None:
         raise ValueError("this statement line is already allocated; unmatch it first")
 
