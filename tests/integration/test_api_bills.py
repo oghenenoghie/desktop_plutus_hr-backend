@@ -129,6 +129,7 @@ def test_paid_bill_void_reverses_payment_and_approval_journals() -> None:
     assert by_account["accounts_payable"]["balance_minor"] == 0
     assert by_account["cash"]["balance_minor"] == 0
 
+
 def test_bill_with_vat_posts_input_vat_and_inflates_the_payable() -> None:
     headers, vendor_id = _setup("bill-admin8@example.com")
     created = client.post(
