@@ -20,6 +20,7 @@ from app.services.accounting_periods import require_open_period
 def create_statement_line(
     db: Session, bank_account: CompanyBankAccount, body: BankStatementLineCreate
 ) -> BankStatementLine:
+    ensure_statement_date_editable(db, bank_account, body.statement_date)
     if body.amount_minor == 0:
         raise ValueError("amount_minor cannot be zero")
 
@@ -52,6 +53,7 @@ def match_line(
     *,
     ledger_entry_id: uuid.UUID,
 ) -> BankStatementLine:
+    ensure_statement_line_editable(db, line)
     if line.matched_ledger_entry_id is not None:
         raise ValueError("this statement line is already matched")
     existing_allocations = db.scalar(
@@ -104,6 +106,7 @@ def match_line(
 
 
 def unmatch_line(db: Session, line: BankStatementLine) -> BankStatementLine:
+    ensure_statement_line_editable(db, line)
     db.query(BankStatementLineAllocation).filter(
         BankStatementLineAllocation.statement_line_id == line.id
     ).delete(synchronize_session=False)
