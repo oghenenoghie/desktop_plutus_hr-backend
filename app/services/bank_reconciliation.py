@@ -14,7 +14,7 @@ from app.schemas.company_bank_account import (
     ReconciliationSummaryOut,
 )
 from app.schemas.general_ledger import LedgerEntryOut
-from app.services.accounting_period_management import enforce_period_open
+from app.services.accounting_periods import require_open_period
 
 
 def create_statement_line(
@@ -88,7 +88,7 @@ def match_line(
             f"amount mismatch: statement line is {line.amount_minor}, ledger entry is {expected}"
         )
 
-    enforce_period_open(db, org_id=bank_account.org_id, entry_date=line.statement_date)
+    require_open_period(db, org_id=bank_account.org_id, entry_date=line.statement_date)
     db.add(
         BankStatementLineAllocation(
             org_id=bank_account.org_id,
