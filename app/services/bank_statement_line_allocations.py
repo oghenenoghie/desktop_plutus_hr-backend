@@ -7,8 +7,7 @@ from app.models.bank_statement_line import BankStatementLine
 from app.models.bank_statement_line_allocation import BankStatementLineAllocation
 from app.models.company_bank_account import CompanyBankAccount
 from app.models.ledger import LedgerEntry
-from app.services.accounting_period_management import enforce_period_open
-from app.services.accounting_periods import PeriodLockedError
+from app.services.accounting_periods import PeriodLockedError, require_open_period
 
 
 def allocate_statement_line(
@@ -81,7 +80,7 @@ def allocate_statement_line(
                 f"({signed_entry_amount})"
             )
         try:
-            enforce_period_open(db, org_id=bank_account.org_id, entry_date=line.statement_date)
+            require_open_period(db, org_id=bank_account.org_id, entry_date=line.statement_date)
         except PeriodLockedError as exc:
             raise ValueError(str(exc)) from exc
         db.add(
