@@ -354,3 +354,50 @@ def test_vendor_bill_attachments_upload_privately_and_are_audited() -> None:
         data={"title": "Invalid file"},
     )
     assert invalid.status_code == 400
+
+
+def test_bill_can_be_classified_by_an_expenditure_category_and_rejects_wrong_account() -> None:
+    headers, vendor_id = _setup("bill-category-link@example.com")
+    accounts = client.get("/api/v1/chart-of-accounts", headers=headers).json()
+    expense = next(account for account in accounts if account["code"] == "employee_expense")
+    category = client.post(
+        "/api/v1/accounting-categories",
+        headers=headers,
+        json={
+            "category_type": "expenditure",
+            "code": "OFFICE_SUPPLIES",
+            "name": "Office supplies",
+            "chart_account_id": expense["id"],
+        },
+    )
+    assert category.status_code == 201, category.text
+    created = client.post(
+        "/api/v1/bills",
+        headers=headers,
+        json={
+            "vendor_id": vendor_id,
+            "bill_number": "CAT-BILL-1",
+            "bill_date": "2026-09-01",
+            "due_date": "2026-09-30",
+            "expense_account_code": "employee_expense",
+            "accounting_category_id": category.json()["id"],
+            "amount_minor": 80_000,
+        },
+    )
+    assert created.status_code == 201, created.text
+    assert created.json()["accounting_category_id"] == category.json()["id"]
+
+    mismatched = client.post(
+        "/api/v1/bills",
+        headers=headers,
+        json={
+            "vendor_id": vendor_id,
+            "bill_number": "CAT-BILL-2",
+            "bill_date": "2026-09-01",
+            "due_date": "2026-09-30",
+            "expense_account_code": "cash",
+            "accounting_category_id": category.json()["id"],
+            "amount_minor": 80_000,
+        },
+    )
+    assert mismatched.status_code == 400, mismatched.text
