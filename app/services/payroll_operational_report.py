@@ -2,8 +2,9 @@
 
 import uuid
 from datetime import date
+from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.bank_reconciliation_session import BankReconciliationSession
@@ -19,7 +20,7 @@ def build_payroll_operational_report(
     bank_account_id: uuid.UUID,
     start_date: date,
     end_date: date,
-) -> dict:
+) -> dict[str, Any]:
     """Build a date-scoped, tenant-safe report from statement dates."""
     lines = list(
         db.scalars(
@@ -51,8 +52,7 @@ def build_payroll_operational_report(
     allocated_by_line: dict[uuid.UUID, int] = {}
     for allocation in allocations:
         allocated_by_line[allocation.statement_line_id] = (
-            allocated_by_line.get(allocation.statement_line_id, 0)
-            + allocation.allocated_minor
+            allocated_by_line.get(allocation.statement_line_id, 0) + allocation.allocated_minor
         )
 
     exceptions = (

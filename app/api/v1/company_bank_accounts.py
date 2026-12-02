@@ -842,8 +842,8 @@ def classify_payroll_statement_line(
 )
 def get_payroll_operational_report(
     bank_account_id: uuid.UUID,
-    start_date: date = Query(...),
-    end_date: date = Query(...),
+    start_date: date,
+    end_date: date,
     db: Session = Depends(get_tenant_db),
     claims: TokenClaims = Depends(_MANAGE),
 ) -> PayrollOperationalReportOut:
@@ -866,8 +866,8 @@ def get_payroll_operational_report(
 @router.get("/{bank_account_id}/payroll-operational-report/export")
 def export_payroll_operational_report(
     bank_account_id: uuid.UUID,
-    start_date: date = Query(...),
-    end_date: date = Query(...),
+    start_date: date,
+    end_date: date,
     db: Session = Depends(get_tenant_db),
     claims: TokenClaims = Depends(_MANAGE),
 ) -> Response:
@@ -886,25 +886,34 @@ def export_payroll_operational_report(
     )
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow([
-        "statement_line_id", "statement_date", "description",
-        "statement_amount_minor", "allocated_minor", "unallocated_minor",
-        "settlement_status", "open_exception_count",
-    ])
+    writer.writerow(
+        [
+            "statement_line_id",
+            "statement_date",
+            "description",
+            "statement_amount_minor",
+            "allocated_minor",
+            "unallocated_minor",
+            "settlement_status",
+            "open_exception_count",
+        ]
+    )
     for line in report["lines"]:
         description = str(line["description"] or "")
         if description[:1] in ("=", "+", "-", "@", "\t", "\r"):
             description = "'" + description
-        writer.writerow([
-            str(line["statement_line_id"]),
-            line["statement_date"].isoformat(),
-            description,
-            line["statement_amount_minor"],
-            line["allocated_minor"],
-            line["unallocated_minor"],
-            line["settlement_status"],
-            line["open_exception_count"],
-        ])
+        writer.writerow(
+            [
+                str(line["statement_line_id"]),
+                line["statement_date"].isoformat(),
+                description,
+                line["statement_amount_minor"],
+                line["allocated_minor"],
+                line["unallocated_minor"],
+                line["settlement_status"],
+                line["open_exception_count"],
+            ]
+        )
     record_audit_event(
         db,
         org_id=claims.org_id,
