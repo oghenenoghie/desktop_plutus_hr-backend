@@ -3,7 +3,7 @@ import io
 import uuid
 from datetime import date
 
-from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -95,7 +95,7 @@ router = APIRouter(prefix="/company-bank-accounts", tags=["accounting"])
 )
 def get_payroll_audit_history(
     bank_account_id: uuid.UUID,
-    limit: int = 100,
+    limit: int = Query(default=100, gt=0, le=500),
     db: Session = Depends(get_tenant_db),
     claims: TokenClaims = Depends(_MANAGE),
 ) -> list[AuditLog]:
@@ -793,7 +793,7 @@ def export_payroll_exceptions(
         action="payroll_reconciliation.exceptions_exported",
         entity_type="company_bank_account",
         entity_id=bank_account.id,
-        metadata={"format": "csv", "row_count": len(exceptions)},
+        metadata={"format": "csv", "row_count": len(exceptions), "bank_account_id": str(bank_account.id)},
     )
     return Response(
         content=output.getvalue(),
