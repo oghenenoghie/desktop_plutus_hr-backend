@@ -262,6 +262,27 @@ def test_payroll_reconciliation_exception_can_be_resolved_with_audit_note() -> N
         for entry in audit_events
     )
 
+    operations = client.get(
+        f"/api/v1/company-bank-accounts/{bank_id}/payroll-operations-report",
+        headers=headers,
+    )
+    assert operations.status_code == 200, operations.text
+    report = operations.json()
+    assert report["payroll_statement_line_count"] == 1
+    assert report["payroll_debit_minor"] == 125000
+    assert report["allocated_minor"] == 0
+    assert report["outstanding_minor"] == 125000
+    assert report["open_exception_count"] == 0
+    assert report["resolved_exception_count"] == 1
+    assert report["resolved_exception_amount_minor"] == 125000
+
+    operations_export = client.get(
+        f"/api/v1/company-bank-accounts/{bank_id}/payroll-operations-report/export",
+        headers=headers,
+    )
+    assert operations_export.status_code == 200, operations_export.text
+    assert "outstanding_minor,125000" in operations_export.text
+
     report = client.get(
         f"/api/v1/company-bank-accounts/{bank_id}/payroll-exceptions/summary",
         headers=headers,
