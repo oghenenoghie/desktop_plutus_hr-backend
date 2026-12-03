@@ -569,18 +569,12 @@ def test_split_match_rejects_non_exact_total_and_unmatch_releases_allocations() 
 def test_closed_accounting_period_blocks_statement_changes_and_imports() -> None:
     headers = _setup("bankrecon-closed-period@example.com")
     bank_account = _create_bank_account(headers)
-    generated = client.post(
-        "/api/v1/accounting-periods/generate",
+    locked = client.patch(
+        "/api/v1/accounting-settings",
         headers=headers,
-        json={"fiscal_year": 2026, "start_month": 1},
+        json={"lock_date": "2026-09-30"},
     )
-    assert generated.status_code == 201, generated.text
-    september = next(period for period in generated.json() if period["period_number"] == 9)
-    closed = client.post(
-        f"/api/v1/accounting-periods/{september['id']}/close",
-        headers=headers,
-    )
-    assert closed.status_code == 200, closed.text
+    assert locked.status_code == 200, locked.text
 
     blocked_line = client.post(
         f"/api/v1/company-bank-accounts/{bank_account['id']}/statement-lines",
@@ -592,7 +586,7 @@ def test_closed_accounting_period_blocks_statement_changes_and_imports() -> None
         },
     )
     assert blocked_line.status_code == 400
-    assert "closed accounting period" in blocked_line.json()["detail"]
+    assert "locked period" in blocked_line.json()["detail"]
 
     blocked_import = client.post(
         f"/api/v1/company-bank-accounts/{bank_account['id']}/statement-lines/import",
@@ -606,4 +600,4 @@ def test_closed_accounting_period_blocks_statement_changes_and_imports() -> None
         },
     )
     assert blocked_import.status_code == 400
-    assert "closed accounting period" in blocked_import.json()["detail"]
+    assert "locked period" in blocked_import.json()["detail"]
