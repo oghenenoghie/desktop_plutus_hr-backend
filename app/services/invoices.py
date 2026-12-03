@@ -1,7 +1,7 @@
 import uuid
 from datetime import UTC, date, datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.domain.accounting.posting_rules import PostingLine
@@ -13,6 +13,7 @@ from app.models.ledger import LedgerEntry
 from app.services.accounting_categories import validate_category_for_document
 from app.services.chart_accounts import seed_vat_accounts
 from app.services.credit_notes import total_credited
+from app.services.customer_invoice_payments import invoice_balance
 from app.services.jurisdiction import organisation_country
 from app.services.posting import ensure_journal_header, post_journal, reverse_journal, today_lagos
 from app.services.posting_account_mappings import resolve_default_posting_code
@@ -34,31 +35,13 @@ _INVOICE_NUMBER_DIGITS = 4
 def invoice_payment_totals(db: Session, invoice: Invoice) -> dict[str, int]:
     """Return cumulative posted receipts and the invoice's open balance.
 
-    Reversed receipt journals are excluded; the immutable ledger remains the
-    source of truth, so no mutable payment total can drift from accounting.
+    Use the shared receipt-history service so partial payments, reversals and
+    credit notes are calculated consistently across both invoice payment APIs.
     """
-    reversed_journals = select(JournalEntry.reversal_of_id).where(
-        JournalEntry.org_id == invoice.org_id,
-        JournalEntry.reversal_of_id.is_not(None),
-    )
-    paid_minor = int(
-        db.scalar(
-            select(func.coalesce(func.sum(LedgerEntry.credit_minor), 0))
-            .join(JournalEntry, JournalEntry.id == LedgerEntry.journal_entry_id)
-            .where(
-                JournalEntry.org_id == invoice.org_id,
-                JournalEntry.source_type == JournalSourceType.CUSTOMER_PAYMENT,
-                JournalEntry.source_id == invoice.id,
-                JournalEntry.id.not_in(reversed_journals),
-                LedgerEntry.org_id == invoice.org_id,
-            )
-        )
-        or 0
-    )
-    credited_minor = total_credited(db, invoice.id)
+    received_minor, balance_due_minor = invoice_balance(db, invoice)
     return {
-        "amount_paid_minor": paid_minor,
-        "balance_due_minor": max(invoice.total_minor - credited_minor - paid_minor, 0),
+        "amount_paid_minor": received_minor,
+        "balance_due_minor": balance_due_minor,
     }
 
 
