@@ -105,9 +105,7 @@ def get_payroll_operations_report(
     claims: TokenClaims = Depends(_MANAGE),
 ) -> PayrollOperationsReportOut:
     bank_account = _get_bank_account_or_404(db, bank_account_id)
-    report = payroll_operations_report(
-        db, org_id=claims.org_id, bank_account_id=bank_account.id
-    )
+    report = payroll_operations_report(db, org_id=claims.org_id, bank_account_id=bank_account.id)
     return PayrollOperationsReportOut.model_validate(report)
 
 
@@ -118,9 +116,7 @@ def export_payroll_operations_report(
     claims: TokenClaims = Depends(_MANAGE),
 ) -> Response:
     bank_account = _get_bank_account_or_404(db, bank_account_id)
-    report = payroll_operations_report(
-        db, org_id=claims.org_id, bank_account_id=bank_account.id
-    )
+    report = payroll_operations_report(db, org_id=claims.org_id, bank_account_id=bank_account.id)
     output = io.StringIO()
     writer = csv.writer(output)
     writer.writerow(["metric", "value"])
@@ -576,7 +572,10 @@ def complete_reconciliation(
         action="bank_reconciliation.session_completed",
         entity_type="bank_reconciliation_session",
         entity_id=session.id,
-        metadata={"bank_account_id": str(bank_account.id), "closing_balance_minor": session.closing_balance_minor},
+        metadata={
+            "bank_account_id": str(bank_account.id),
+            "closing_balance_minor": session.closing_balance_minor,
+        },
     )
     return session
 
@@ -849,7 +848,11 @@ def export_payroll_exceptions(
         action="payroll_reconciliation.exceptions_exported",
         entity_type="company_bank_account",
         entity_id=bank_account.id,
-        metadata={"format": "csv", "row_count": len(exceptions), "bank_account_id": str(bank_account.id)},
+        metadata={
+            "format": "csv",
+            "row_count": len(exceptions),
+            "bank_account_id": str(bank_account.id),
+        },
     )
     return Response(
         content=output.getvalue(),
