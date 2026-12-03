@@ -180,6 +180,7 @@ def get_payroll_audit_history(
     return list(db.scalars(query))
 
 
+
 def _get_bank_account_or_404(db: Session, bank_account_id: uuid.UUID) -> CompanyBankAccount:
     bank_account = db.get(CompanyBankAccount, bank_account_id)
     if bank_account is None:
