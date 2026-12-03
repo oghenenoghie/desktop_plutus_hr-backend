@@ -182,7 +182,6 @@ def record_invoice_payment(
 
     totals = invoice_payment_totals(db, invoice)
     remaining_minor = totals["balance_due_minor"]
-    _, remaining_minor = invoice_balance(db, invoice)
     if remaining_minor <= 0:
         raise ValueError("invoice has no remaining balance after payments and credit notes")
     payment_minor = remaining_minor if amount_minor is None else amount_minor
@@ -238,6 +237,7 @@ def record_invoice_payment(
     db.add(invoice)
     db.flush()
     return invoice
+
 
 def void_invoice(
     db: Session,
