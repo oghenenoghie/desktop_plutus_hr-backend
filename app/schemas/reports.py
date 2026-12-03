@@ -35,6 +35,7 @@ class VendorStatementLineOut(BaseModel):
     bill_date: date
     amount_minor: int
     status: BillStatus
+    outstanding_minor: int
     running_balance_minor: int
 
 
