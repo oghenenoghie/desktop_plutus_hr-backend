@@ -1,6 +1,9 @@
-from datetime import date, timedelta
+import uuid
+from datetime import UTC, date, datetime, timedelta
 
+from app.core.db import tenant_session
 from app.models import Role
+from app.models.bill import Bill, BillStatus
 from tests.integration.api_helpers import (
     auth_headers,
     client,
@@ -187,3 +190,25 @@ def test_ap_aging_counts_a_reversed_payment_as_owed_again() -> None:
     )
     assert reversed_.status_code == 200, reversed_.text
     assert _ap_aging(headers, as_of) == {"BILL-REV-1": 100_000_00}
+
+
+def test_ap_aging_keeps_bills_paid_before_payment_records_existed_out() -> None:
+    org_id = create_org()
+    headers = _admin_headers(org_id, email="aging-legacy@example.com")
+    client.post("/api/v1/chart-of-accounts/seed-defaults", headers=headers)
+    vendor_id = client.post(
+        "/api/v1/vendors", headers=headers, json={"name": "Legacy Supplies"}
+    ).json()["id"]
+    bill = _approved_bill(headers, vendor_id, "BILL-LEGACY-1")
+
+    # What the bill_payments migration left for a bill already paid: status
+    # paid and paid_minor filled in, but no payment rows.
+    with tenant_session(org_id, uuid.uuid4(), "admin") as db:
+        row = db.get(Bill, uuid.UUID(str(bill["id"])))
+        assert row is not None
+        row.status = BillStatus.PAID
+        row.paid_minor = row.net_payable_minor
+        row.paid_at = datetime(2026, 2, 1, 12, tzinfo=UTC)
+
+    assert _ap_aging(headers, "2026-03-01") == {}
+    assert _ap_aging(headers, "2026-01-20") == {"BILL-LEGACY-1": 100_000_00}
