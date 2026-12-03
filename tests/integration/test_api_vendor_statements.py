@@ -1,3 +1,4 @@
+from datetime import date, timedelta
 from typing import Any
 
 from app.models import Role
@@ -67,6 +68,50 @@ def test_vendor_statement_tracks_running_balance_across_bill_states() -> None:
     assert lines[2]["status"] == "draft"
     # never posted, so it never contributes to the balance.
     assert lines[2]["running_balance_minor"] == 100_000_00
+
+
+def test_vendor_statement_shows_what_is_still_owed_after_a_part_payment() -> None:
+    org_id = create_org()
+    headers = _admin_headers(org_id, email="statement-admin5@example.com")
+    client.post("/api/v1/chart-of-accounts/seed-defaults", headers=headers)
+    vendor_id = client.post(
+        "/api/v1/vendors", headers=headers, json={"name": "Part Payment Vendor"}
+    ).json()["id"]
+
+    bill_one = _create_bill(headers, vendor_id, "STMT-PART-1", "2026-01-01")
+    client.post(f"/api/v1/bills/{bill_one['id']}/approve", headers=headers)
+    paid = client.post(
+        f"/api/v1/bills/{bill_one['id']}/pay", headers=headers, json={"amount_minor": 25_000_00}
+    )
+    assert paid.status_code == 200, paid.text
+
+    bill_two = _create_bill(headers, vendor_id, "STMT-PART-2", "2026-01-05")
+    client.post(f"/api/v1/bills/{bill_two['id']}/approve", headers=headers)
+
+    statement = client.get(f"/api/v1/reports/vendors/{vendor_id}/statement", headers=headers)
+    assert statement.status_code == 200, statement.text
+    lines = statement.json()
+
+    assert lines[0]["status"] == "partially_paid"
+    assert lines[0]["amount_minor"] == 100_000_00
+    assert lines[0]["outstanding_minor"] == 75_000_00
+    assert lines[0]["running_balance_minor"] == 75_000_00
+
+    assert lines[1]["status"] == "approved"
+    assert lines[1]["outstanding_minor"] == 100_000_00
+    assert lines[1]["running_balance_minor"] == 175_000_00
+
+    # Ended before the payment, the statement shows the first bill owed in full.
+    payment_date = client.get(f"/api/v1/bills/{bill_one['id']}/payments", headers=headers).json()[
+        0
+    ]["payment_date"]
+    before = client.get(
+        f"/api/v1/reports/vendors/{vendor_id}/statement",
+        headers=headers,
+        params={"to_date": (date.fromisoformat(payment_date) - timedelta(days=1)).isoformat()},
+    ).json()
+    assert [line["outstanding_minor"] for line in before] == [100_000_00, 100_000_00]
+    assert before[-1]["running_balance_minor"] == 200_000_00
 
 
 def test_download_vendor_statement_pdf() -> None:

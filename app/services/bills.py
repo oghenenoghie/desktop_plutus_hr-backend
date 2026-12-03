@@ -282,6 +282,23 @@ def reverse_bill_payment(
     return bill
 
 
+def bill_balance(db: Session, bill: Bill, *, as_of: date | None = None) -> tuple[int, int]:
+    """What has been paid on a bill and what is still owed, as (paid,
+    outstanding), counting only payments dated on or before `as_of` (all
+    of them when omitted, which matches bill.paid_minor). A reversal row
+    carries its own date, so a payment reversed after `as_of` still
+    counts as paid on that date."""
+    payments = select(BillPayment.amount_minor, BillPayment.reversal_of_id).where(
+        BillPayment.bill_id == bill.id
+    )
+    if as_of is not None:
+        payments = payments.where(BillPayment.payment_date <= as_of)
+    paid = 0
+    for amount_minor, reversal_of_id in db.execute(payments).all():
+        paid += -amount_minor if reversal_of_id is not None else amount_minor
+    return paid, max(0, bill.net_payable_minor - paid)
+
+
 def void_bill(db: Session, bill: Bill, *, actor_account_id: uuid.UUID | None = None) -> Bill:
     if bill.status == BillStatus.DRAFT:
         bill.status = BillStatus.VOID
