@@ -10,8 +10,8 @@ from app.models.bank_statement_line import BankStatementLine
 from app.models.pay_run import PayRun, PayRunStatus
 from app.models.payroll_reconciliation_exception import PayrollReconciliationException
 from app.models.payroll_statement_allocation import PayrollStatementAllocation
-from app.services.payroll_reconciliation import payroll_reconciliation_summary
 from app.models.payslip import Payslip
+from app.services.payroll_reconciliation import payroll_reconciliation_summary
 
 
 def refresh_payroll_reconciliation_exceptions(
