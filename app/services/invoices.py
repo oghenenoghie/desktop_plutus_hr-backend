@@ -32,6 +32,19 @@ INVOICE_NUMBER_PREFIX = "INV-"
 _INVOICE_NUMBER_DIGITS = 4
 
 
+def invoice_payment_totals(db: Session, invoice: Invoice) -> dict[str, int]:
+    """Return cumulative posted receipts and the invoice's open balance.
+
+    Use the shared receipt-history service so partial payments, reversals and
+    credit notes are calculated consistently across both invoice payment APIs.
+    """
+    received_minor, balance_due_minor = invoice_balance(db, invoice)
+    return {
+        "amount_paid_minor": received_minor,
+        "balance_due_minor": balance_due_minor,
+    }
+
+
 def next_invoice_number(db: Session, *, org_id: uuid.UUID) -> str:
     """One more than the highest INV-nnnn number the org has used, so a
     number typed by hand (INV-0042) moves the sequence on and nothing is
@@ -157,16 +170,27 @@ def record_invoice_payment(
     invoice: Invoice,
     *,
     cash_account_code: str = "cash",
+    amount_minor: int | None = None,
     actor_account_id: uuid.UUID | None = None,
 ) -> Invoice:
+    # Serialize concurrent receipts so two requests cannot both spend the same balance.
+    db.refresh(invoice, with_for_update=True)
     if invoice.status != InvoiceStatus.SENT:
         raise ValueError(
-            f"only a sent invoice can be marked paid (this invoice is {invoice.status.value})"
+            f"only a sent invoice can receive a payment (this invoice is {invoice.status.value})"
         )
 
-    _, remaining_minor = invoice_balance(db, invoice)
+    totals = invoice_payment_totals(db, invoice)
+    remaining_minor = totals["balance_due_minor"]
     if remaining_minor <= 0:
-        raise ValueError("invoice has no remaining balance after credit notes")
+        raise ValueError("invoice has no remaining balance after payments and credit notes")
+    payment_minor = remaining_minor if amount_minor is None else amount_minor
+    if payment_minor <= 0:
+        raise ValueError("payment amount must be positive")
+    if payment_minor > remaining_minor:
+        raise ValueError(
+            f"payment amount exceeds the invoice's remaining balance ({remaining_minor})"
+        )
 
     if cash_account_code == "cash":
         resolved_cash_code = resolve_default_posting_code(
@@ -178,13 +202,16 @@ def record_invoice_payment(
                 ChartAccount.org_id == invoice.org_id,
                 ChartAccount.code == cash_account_code,
                 ChartAccount.type == AccountType.ASSET,
+                ChartAccount.category == "current_asset",
+                ChartAccount.account_number.startswith("10"),
+                ChartAccount.code != "accounts_receivable",
                 ChartAccount.is_active.is_(True),
                 ChartAccount.is_posting.is_(True),
             )
         )
         if payment_account is None:
             raise ValueError(
-                "payment account must be an active posting asset account in this organisation"
+                "payment account must be an active posting cash/bank asset account in this organisation"
             )
         resolved_cash_code = payment_account.code
     accounts_receivable = resolve_default_posting_code(
@@ -196,16 +223,17 @@ def record_invoice_payment(
         entry_date=today_lagos(),
         source_type=JournalSourceType.CUSTOMER_PAYMENT,
         source_id=invoice.id,
-        source_event="invoice.paid",
-        description=f"Invoice {invoice.invoice_number} paid",
+        source_event=f"invoice.payment.{uuid.uuid4()}",
+        description=f"Payment of {payment_minor} for invoice {invoice.invoice_number}",
         actor_account_id=actor_account_id,
         lines=[
-            PostingLine(resolved_cash_code, debit_minor=remaining_minor),
-            PostingLine(accounts_receivable, credit_minor=remaining_minor),
+            PostingLine(resolved_cash_code, debit_minor=payment_minor),
+            PostingLine(accounts_receivable, credit_minor=payment_minor),
         ],
     )
-    invoice.status = InvoiceStatus.PAID
-    invoice.paid_at = datetime.now(UTC)
+    if payment_minor == remaining_minor:
+        invoice.status = InvoiceStatus.PAID
+        invoice.paid_at = datetime.now(UTC)
     db.add(invoice)
     db.flush()
     return invoice
@@ -226,6 +254,10 @@ def void_invoice(
     if invoice.status == InvoiceStatus.PAID:
         raise ValueError(
             "a paid invoice cannot be voided; issue a credit note and record any refund"
+        )
+    if invoice_payment_totals(db, invoice)["amount_paid_minor"] > 0:
+        raise ValueError(
+            "an invoice with recorded receipts cannot be voided; issue a credit note and record any refund"
         )
     if invoice.status != InvoiceStatus.SENT:
         raise ValueError(f"invoice is {invoice.status.value} and cannot be voided")
