@@ -19,6 +19,7 @@ from app.models.bank_reconciliation_session import BankReconciliationSession
 from app.models.bank_statement_line import BankStatementLine
 from app.models.company_bank_account import CompanyBankAccount
 from app.models.membership import Role
+from app.models.payroll_reconciliation_exception import PayrollReconciliationException
 from app.schemas.audit import AuditLogOut
 from app.schemas.bank_statement_line_allocation import BankStatementLineAllocate
 from app.schemas.company_bank_account import (
