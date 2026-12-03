@@ -3,12 +3,14 @@ import io
 import uuid
 from datetime import date
 
-from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.deps import get_tenant_db, require_roles
 from app.core.security import TokenClaims
+from app.models.audit_log import AuditLog
 from app.models.bank_reconciliation_adjustment import (
     BankReconciliationAdjustment,
     BankReconciliationAdjustmentReversal,
@@ -17,6 +19,7 @@ from app.models.bank_reconciliation_session import BankReconciliationSession
 from app.models.bank_statement_line import BankStatementLine
 from app.models.company_bank_account import CompanyBankAccount
 from app.models.membership import Role
+from app.schemas.audit import AuditLogOut
 from app.schemas.bank_statement_line_allocation import BankStatementLineAllocate
 from app.schemas.company_bank_account import (
     BankOpeningBalanceCreate,
@@ -36,6 +39,7 @@ from app.schemas.company_bank_account import (
 )
 from app.schemas.payroll_match_suggestions import PayrollMatchSuggestionOut
 from app.schemas.payroll_operational_report import PayrollOperationalReportOut
+from app.schemas.payroll_operations_report import PayrollOperationsReportOut
 from app.schemas.payroll_reconciliation import (
     PayrollReconciliationSummaryOut,
     PayrollStatementAllocationCreate,
@@ -44,6 +48,7 @@ from app.schemas.payroll_reconciliation import (
 from app.schemas.payroll_reconciliation_exceptions import (
     PayrollReconciliationExceptionOut,
     PayrollReconciliationExceptionResolve,
+    PayrollReconciliationExceptionSummaryOut,
 )
 from app.services.audit import record_audit_event
 from app.services.bank_reconciliation import (
@@ -73,6 +78,7 @@ from app.services.company_bank_accounts import (
 )
 from app.services.payroll_match_suggestions import payroll_match_suggestions
 from app.services.payroll_operational_report import build_payroll_operational_report
+from app.services.payroll_operations_report import payroll_operations_report
 from app.services.payroll_reconciliation import (
     allocate_payroll_statement_line,
     payroll_reconciliation_summary,
@@ -81,11 +87,94 @@ from app.services.payroll_reconciliation_exceptions import (
     list_payroll_reconciliation_exceptions,
     refresh_payroll_reconciliation_exceptions,
     resolve_payroll_reconciliation_exception,
+    summarize_payroll_reconciliation_exceptions,
 )
 
 router = APIRouter(prefix="/company-bank-accounts", tags=["accounting"])
 
 _MANAGE = require_roles(Role.ADMIN, Role.PAYROLL_MANAGER, Role.ACCOUNTANT)
+
+
+@router.get(
+    "/{bank_account_id}/payroll-operations-report",
+    response_model=PayrollOperationsReportOut,
+)
+def get_payroll_operations_report(
+    bank_account_id: uuid.UUID,
+    db: Session = Depends(get_tenant_db),
+    claims: TokenClaims = Depends(_MANAGE),
+) -> PayrollOperationsReportOut:
+    bank_account = _get_bank_account_or_404(db, bank_account_id)
+    report = payroll_operations_report(db, org_id=claims.org_id, bank_account_id=bank_account.id)
+    return PayrollOperationsReportOut.model_validate(report)
+
+
+@router.get("/{bank_account_id}/payroll-operations-report/export")
+def export_payroll_operations_report(
+    bank_account_id: uuid.UUID,
+    db: Session = Depends(get_tenant_db),
+    claims: TokenClaims = Depends(_MANAGE),
+) -> Response:
+    bank_account = _get_bank_account_or_404(db, bank_account_id)
+    report = payroll_operations_report(db, org_id=claims.org_id, bank_account_id=bank_account.id)
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(["metric", "value"])
+    for key, value in report.items():
+        writer.writerow([key, value.isoformat() if hasattr(value, "isoformat") else value])
+    record_audit_event(
+        db,
+        org_id=claims.org_id,
+        account_id=claims.account_id,
+        role=claims.role,
+        action="payroll_reconciliation.operations_report_exported",
+        entity_type="company_bank_account",
+        entity_id=bank_account.id,
+        metadata={"format": "csv", "bank_account_id": str(bank_account.id)},
+    )
+    return Response(
+        content=output.getvalue(),
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f"attachment; filename=payroll-operations-{bank_account.id}.csv"
+        },
+    )
+
+
+@router.get(
+    "/{bank_account_id}/payroll-audit-history",
+    response_model=list[AuditLogOut],
+)
+def get_payroll_audit_history(
+    bank_account_id: uuid.UUID,
+    limit: int = Query(default=100, gt=0, le=500),
+    db: Session = Depends(get_tenant_db),
+    claims: TokenClaims = Depends(_MANAGE),
+) -> list[AuditLog]:
+    """Return payroll reconciliation events for one tenant-owned bank account."""
+    bank_account = _get_bank_account_or_404(db, bank_account_id)
+    bounded_limit = max(1, min(limit, 500))
+    query = (
+        select(AuditLog)
+        .where(
+            AuditLog.org_id == claims.org_id,
+            AuditLog.event_metadata.contains({"bank_account_id": str(bank_account.id)}),
+            AuditLog.action.in_(
+                [
+                    "payroll_reconciliation.statement_line_classified",
+                    "payroll_reconciliation.statement_line_allocated",
+                    "payroll_reconciliation.exception_resolved",
+                    "payroll_reconciliation.exceptions_exported",
+                    "payroll_reconciliation.operations_report_exported",
+                    "bank_reconciliation.session_completed",
+                ]
+            ),
+        )
+        .order_by(AuditLog.created_at.desc())
+        .limit(bounded_limit)
+    )
+    return list(db.scalars(query))
+
 
 
 def _get_bank_account_or_404(db: Session, bank_account_id: uuid.UUID) -> CompanyBankAccount:
@@ -483,7 +572,10 @@ def complete_reconciliation(
         action="bank_reconciliation.session_completed",
         entity_type="bank_reconciliation_session",
         entity_id=session.id,
-        metadata={"closing_balance_minor": session.closing_balance_minor},
+        metadata={
+            "bank_account_id": str(bank_account.id),
+            "closing_balance_minor": session.closing_balance_minor,
+        },
     )
     return session
 
@@ -673,16 +765,54 @@ def get_payroll_exceptions(
     return [PayrollReconciliationExceptionOut.model_validate(item) for item in exceptions]
 
 
+@router.get(
+    "/{bank_account_id}/payroll-exceptions/summary",
+    response_model=PayrollReconciliationExceptionSummaryOut,
+)
+def get_payroll_exception_summary(
+    bank_account_id: uuid.UUID,
+    start_date: date | None = None,
+    end_date: date | None = None,
+    db: Session = Depends(get_tenant_db),
+    claims: TokenClaims = Depends(_MANAGE),
+) -> PayrollReconciliationExceptionSummaryOut:
+    if start_date and end_date and start_date > end_date:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="start_date must be on or before end_date",
+        )
+    bank_account = _get_bank_account_or_404(db, bank_account_id)
+    summary = summarize_payroll_reconciliation_exceptions(
+        db,
+        org_id=claims.org_id,
+        bank_account_id=bank_account.id,
+        start_date=start_date,
+        end_date=end_date,
+    )
+    return PayrollReconciliationExceptionSummaryOut.model_validate(summary)
+
+
 @router.get("/{bank_account_id}/payroll-exceptions/export")
 def export_payroll_exceptions(
     bank_account_id: uuid.UUID,
+    start_date: date | None = None,
+    end_date: date | None = None,
     db: Session = Depends(get_tenant_db),
     claims: TokenClaims = Depends(_MANAGE),
 ) -> Response:
+    if start_date and end_date and start_date > end_date:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="start_date must be on or before end_date",
+        )
     bank_account = _get_bank_account_or_404(db, bank_account_id)
     exceptions = list_payroll_reconciliation_exceptions(
         db, org_id=claims.org_id, bank_account_id=bank_account.id
     )
+    if start_date is not None:
+        exceptions = [item for item in exceptions if item.created_at.date() >= start_date]
+    if end_date is not None:
+        exceptions = [item for item in exceptions if item.created_at.date() <= end_date]
     output = io.StringIO()
     writer = csv.writer(output)
     writer.writerow(
@@ -718,7 +848,11 @@ def export_payroll_exceptions(
         action="payroll_reconciliation.exceptions_exported",
         entity_type="company_bank_account",
         entity_id=bank_account.id,
-        metadata={"format": "csv", "row_count": len(exceptions)},
+        metadata={
+            "format": "csv",
+            "row_count": len(exceptions),
+            "bank_account_id": str(bank_account.id),
+        },
     )
     return Response(
         content=output.getvalue(),
@@ -779,6 +913,7 @@ def resolve_payroll_exception(
         metadata={
             "exception_type": exception.exception_type,
             "resolution_note": exception.resolution_note,
+            "bank_account_id": str(bank_account.id),
         },
     )
     return PayrollReconciliationExceptionOut.model_validate(exception)
