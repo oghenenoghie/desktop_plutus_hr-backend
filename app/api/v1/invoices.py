@@ -37,10 +37,10 @@ router = APIRouter(prefix="/invoices", tags=["accounting"])
 
 _MANAGE = require_permission(Permission.ACCOUNTING_MANAGE)
 
-
 def _invoice_response(db: Session, invoice: Invoice) -> InvoiceOut:
     response = InvoiceOut.model_validate(invoice)
     return response.model_copy(update=invoice_payment_totals(db, invoice))
+
 
 
 def _get_invoice_or_404(db: Session, invoice_id: uuid.UUID) -> Invoice:
@@ -94,7 +94,6 @@ def create_invoice(
     )
     return _invoice_response(db, invoice)
 
-
 @router.get("/next-number", response_model=NextInvoiceNumberOut)
 def get_next_invoice_number(
     db: Session = Depends(get_tenant_db), claims: TokenClaims = Depends(_MANAGE)
@@ -118,7 +117,6 @@ def list_invoices(
     invoices = list(db.scalars(select(Invoice).order_by(Invoice.issue_date.desc())))
     return [_invoice_response(db, invoice) for invoice in invoices]
 
-
 @router.get("/{invoice_id}", response_model=InvoiceOut)
 def get_invoice(
     invoice_id: uuid.UUID,
@@ -126,7 +124,6 @@ def get_invoice(
     _claims: TokenClaims = Depends(_MANAGE),
 ) -> InvoiceOut:
     return _invoice_response(db, _get_invoice_or_404(db, invoice_id))
-
 
 @router.post("/{invoice_id}/send", response_model=InvoiceOut)
 def send(
@@ -149,7 +146,6 @@ def send(
         entity_id=sent.id,
     )
     return _invoice_response(db, sent)
-
 
 @router.post("/{invoice_id}/pay", response_model=InvoiceOut)
 def pay(
@@ -189,7 +185,6 @@ def pay(
     )
     return _invoice_response(db, paid)
 
-
 @router.post("/{invoice_id}/void", response_model=InvoiceOut)
 def void(
     invoice_id: uuid.UUID,
@@ -211,7 +206,6 @@ def void(
         entity_id=voided.id,
     )
     return _invoice_response(db, voided)
-
 
 @router.get("/{invoice_id}/pdf")
 def download_invoice_pdf(
