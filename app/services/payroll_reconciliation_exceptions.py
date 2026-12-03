@@ -190,13 +190,29 @@ def summarize_payroll_reconciliation_exceptions(
     start_date: date | None = None,
     end_date: date | None = None,
 ) -> dict[str, object]:
-    exceptions = list_payroll_reconciliation_exceptions(
-        db, org_id=org_id, bank_account_id=bank_account_id
+    exceptions_query = (
+        select(PayrollReconciliationException)
+        .join(
+            BankStatementLine,
+            BankStatementLine.id == PayrollReconciliationException.statement_line_id,
+        )
+        .where(
+            PayrollReconciliationException.org_id == org_id,
+            PayrollReconciliationException.bank_account_id == bank_account_id,
+        )
     )
     if start_date is not None:
-        exceptions = [item for item in exceptions if item.created_at.date() >= start_date]
+        exceptions_query = exceptions_query.where(BankStatementLine.statement_date >= start_date)
     if end_date is not None:
-        exceptions = [item for item in exceptions if item.created_at.date() <= end_date]
+        exceptions_query = exceptions_query.where(BankStatementLine.statement_date <= end_date)
+    exceptions = list(
+        db.scalars(
+            exceptions_query.order_by(
+                PayrollReconciliationException.status,
+                PayrollReconciliationException.created_at.desc(),
+            )
+        )
+    )
     open_items = [item for item in exceptions if item.status == "open"]
     resolved_items = [item for item in exceptions if item.status == "resolved"]
     type_counts: dict[str, int] = {}

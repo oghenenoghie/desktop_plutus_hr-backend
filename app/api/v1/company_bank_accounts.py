@@ -805,13 +805,29 @@ def export_payroll_exceptions(
             detail="start_date must be on or before end_date",
         )
     bank_account = _get_bank_account_or_404(db, bank_account_id)
-    exceptions = list_payroll_reconciliation_exceptions(
-        db, org_id=claims.org_id, bank_account_id=bank_account.id
+    exceptions_query = (
+        select(PayrollReconciliationException)
+        .join(
+            BankStatementLine,
+            BankStatementLine.id == PayrollReconciliationException.statement_line_id,
+        )
+        .where(
+            PayrollReconciliationException.org_id == claims.org_id,
+            PayrollReconciliationException.bank_account_id == bank_account.id,
+        )
     )
     if start_date is not None:
-        exceptions = [item for item in exceptions if item.created_at.date() >= start_date]
+        exceptions_query = exceptions_query.where(BankStatementLine.statement_date >= start_date)
     if end_date is not None:
-        exceptions = [item for item in exceptions if item.created_at.date() <= end_date]
+        exceptions_query = exceptions_query.where(BankStatementLine.statement_date <= end_date)
+    exceptions = list(
+        db.scalars(
+            exceptions_query.order_by(
+                PayrollReconciliationException.status,
+                PayrollReconciliationException.created_at.desc(),
+            )
+        )
+    )
     output = io.StringIO()
     writer = csv.writer(output)
     writer.writerow(
