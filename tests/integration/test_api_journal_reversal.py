@@ -182,3 +182,39 @@ def test_unknown_journal_is_404_and_non_accounting_roles_are_denied() -> None:
 def test_every_document_journal_type_says_where_to_correct_it() -> None:
     non_manual = {t for t in JournalSourceType if t is not JournalSourceType.MANUAL_JOURNAL}
     assert non_manual == set(DOCUMENT_REVERSAL_FLOWS)
+
+
+def test_a_journal_posted_by_a_direct_receipt_points_to_direct_receipts() -> None:
+    _org_id, headers = _seeded_org("reverse-6@example.com")
+    accounts = client.get("/api/v1/chart-of-accounts", headers=headers).json()
+    revenue = next(account for account in accounts if account["code"] == "revenue")
+    category = client.post(
+        "/api/v1/accounting-categories",
+        headers=headers,
+        json={
+            "category_type": "income",
+            "code": "INTEREST",
+            "name": "Interest income",
+            "chart_account_id": revenue["id"],
+        },
+    )
+    assert category.status_code == 201, category.text
+    receipt = client.post(
+        "/api/v1/direct-receipts",
+        headers=headers,
+        json={
+            "income_category_id": category.json()["id"],
+            "payment_method": "cash",
+            "description": "Interest on the deposit account",
+            "amount_minor": 100_000,
+            "receipt_date": today_lagos().isoformat(),
+        },
+    )
+    assert receipt.status_code == 201, receipt.text
+
+    refused = _reverse(headers, receipt.json()["journal_entry_id"])
+    assert refused.status_code == 409
+    assert "Direct Receipts" in refused.json()["detail"]
+    # Nothing was posted: the receipt still stands, unreversed.
+    listed = client.get("/api/v1/direct-receipts", headers=headers).json()
+    assert [row["status"] for row in listed] == ["posted"]
