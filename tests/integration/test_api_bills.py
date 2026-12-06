@@ -365,7 +365,7 @@ def test_bill_can_be_classified_by_an_expenditure_category_and_rejects_wrong_acc
         headers=headers,
         json={
             "category_type": "expenditure",
-            "code": "OFFICE_SUPPLIES",
+            "code": "EXP-001",
             "name": "Office supplies",
             "chart_account_id": expense["id"],
         },
