@@ -31,8 +31,12 @@ def _revenue_account_or_raise(db: Session, *, org_id: uuid.UUID, code: str) -> C
 
 
 def _tax_code_rate(
-    db: Session, *, org_id: uuid.UUID, tax_code_id: uuid.UUID,
-    expected_kind: TaxKind, on: date,
+    db: Session,
+    *,
+    org_id: uuid.UUID,
+    tax_code_id: uuid.UUID,
+    expected_kind: TaxKind,
+    on: date,
 ) -> tuple[TaxCode, int]:
     """Resolve an active tenant tax code and its rate on a transaction date."""
     code = db.scalar(select(TaxCode).where(TaxCode.id == tax_code_id, TaxCode.org_id == org_id))
@@ -43,8 +47,11 @@ def _tax_code_rate(
     if code.kind != expected_kind.value:
         raise ValueError(f"select a {expected_kind.value.upper()} tax code")
     resolved = resolve_rate(
-        expected_kind, treatment=code.treatment, rule_category=code.rule_category,
-        country_code=organisation_country(db, org_id), on=on,
+        expected_kind,
+        treatment=code.treatment,
+        rule_category=code.rule_category,
+        country_code=organisation_country(db, org_id),
+        on=on,
     )
     if resolved.status is RateStatus.UNAVAILABLE or resolved.rate_ppm is None:
         raise ValueError(resolved.reference)
@@ -134,8 +141,11 @@ def register_invoice(
         rate_name = vat_code.name
     else:
         rate_name, rate_ppm = resolve_vat(
-            treatment=vat_treatment, country_code=organisation_country(db, org_id),
-            issue_date=issue_date, rate_name=vat_rate_name, rate_ppm=vat_rate_ppm,
+            treatment=vat_treatment,
+            country_code=organisation_country(db, org_id),
+            issue_date=issue_date,
+            rate_name=vat_rate_name,
+            rate_ppm=vat_rate_ppm,
         )
     vat_minor = compute_vat(amount_minor, rate_ppm)
     invoice_number = (invoice_number or "").strip() or next_invoice_number(db, org_id=org_id)
