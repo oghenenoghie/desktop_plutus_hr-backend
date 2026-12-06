@@ -122,8 +122,11 @@ def register_invoice(
         if vat_treatment is not None or vat_rate_name is not None or vat_rate_ppm is not None:
             raise ValueError("choose a VAT tax code or a manual VAT treatment, not both")
         vat_code, rate_ppm = _tax_code_rate(
-            db, org_id=org_id, tax_code_id=vat_tax_code_id,
-            expected_kind=TaxKind.VAT, on=issue_date,
+            db,
+            org_id=org_id,
+            tax_code_id=vat_tax_code_id,
+            expected_kind=TaxKind.VAT,
+            on=issue_date,
         )
         if vat_code.treatment not in {"standard", "zero_rated", "exempt"}:
             raise ValueError("this VAT treatment isn't supported on invoices yet")
