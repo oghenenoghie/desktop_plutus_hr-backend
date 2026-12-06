@@ -89,8 +89,11 @@ def register_bill(
         if vat_treatment is not None or vat_rate_name is not None or vat_rate_ppm is not None:
             raise ValueError("choose a VAT tax code or a manual VAT treatment, not both")
         vat_code, rate_ppm = _tax_code_rate(
-            db, org_id=org_id, tax_code_id=vat_tax_code_id,
-            expected_kind=TaxKind.VAT, on=bill_date,
+            db,
+            org_id=org_id,
+            tax_code_id=vat_tax_code_id,
+            expected_kind=TaxKind.VAT,
+            on=bill_date,
         )
         if vat_code.treatment not in {"standard", "zero_rated", "exempt"}:
             raise ValueError("this VAT treatment isn't supported on bills yet")
@@ -114,8 +117,11 @@ def register_bill(
         if wht_category is not None:
             raise ValueError("choose a withholding-tax code or a manual WHT category, not both")
         wht_code, _ = _tax_code_rate(
-            db, org_id=org_id, tax_code_id=wht_tax_code_id,
-            expected_kind=TaxKind.WHT, on=bill_date,
+            db,
+            org_id=org_id,
+            tax_code_id=wht_tax_code_id,
+            expected_kind=TaxKind.WHT,
+            on=bill_date,
         )
         wht_category = wht_code.rule_category
     _expense_account_or_raise(db, org_id=org_id, code=expense_account_code)
