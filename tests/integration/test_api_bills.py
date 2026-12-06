@@ -401,3 +401,35 @@ def test_bill_can_be_classified_by_an_expenditure_category_and_rejects_wrong_acc
         },
     )
     assert mismatched.status_code == 400, mismatched.text
+
+
+def test_bill_number_is_unique_per_vendor_not_across_the_organisation() -> None:
+    headers, vendor_id = _setup("bill-vendor-number-scope@example.com")
+    _create_bill(headers, vendor_id, bill_number="SUPPLIER-INV-001")
+
+    duplicate_for_same_vendor = client.post(
+        "/api/v1/bills",
+        headers=headers,
+        json={
+            "vendor_id": vendor_id,
+            "bill_number": "SUPPLIER-INV-001",
+            "bill_date": "2026-09-01",
+            "due_date": "2026-09-30",
+            "expense_account_code": "contractor_expense",
+            "amount_minor": 125_000_00,
+        },
+    )
+    assert duplicate_for_same_vendor.status_code == 400
+
+    other_vendor = client.post(
+        "/api/v1/vendors",
+        headers=headers,
+        json={"name": "Second Supplier"},
+    )
+    assert other_vendor.status_code == 201, other_vendor.text
+
+    same_number_for_other_vendor = _create_bill(
+        headers, other_vendor.json()["id"], bill_number="SUPPLIER-INV-001"
+    )
+    assert same_number_for_other_vendor["bill_number"] == "SUPPLIER-INV-001"
+    assert same_number_for_other_vendor["vendor_id"] == other_vendor.json()["id"]
