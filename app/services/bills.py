@@ -32,8 +32,12 @@ def _expense_account_or_raise(db: Session, *, org_id: uuid.UUID, code: str) -> C
 
 
 def _tax_code_rate(
-    db: Session, *, org_id: uuid.UUID, tax_code_id: uuid.UUID,
-    expected_kind: TaxKind, on: date,
+    db: Session,
+    *,
+    org_id: uuid.UUID,
+    tax_code_id: uuid.UUID,
+    expected_kind: TaxKind,
+    on: date,
 ) -> tuple[TaxCode, int]:
     """Resolve an active tenant tax code and its rate on a transaction date."""
     code = db.scalar(select(TaxCode).where(TaxCode.id == tax_code_id, TaxCode.org_id == org_id))
@@ -44,8 +48,11 @@ def _tax_code_rate(
     if code.kind != expected_kind.value:
         raise ValueError(f"select a {expected_kind.value.upper()} tax code")
     resolved = resolve_rate(
-        expected_kind, treatment=code.treatment, rule_category=code.rule_category,
-        country_code=organisation_country(db, org_id), on=on,
+        expected_kind,
+        treatment=code.treatment,
+        rule_category=code.rule_category,
+        country_code=organisation_country(db, org_id),
+        on=on,
     )
     if resolved.status is RateStatus.UNAVAILABLE or resolved.rate_ppm is None:
         raise ValueError(resolved.reference)
@@ -105,13 +112,18 @@ def register_bill(
         vat_minor = worked_out
     else:
         rate_name, rate_ppm = resolve_vat(
-            treatment=vat_treatment, country_code=organisation_country(db, org_id),
-            issue_date=bill_date, rate_name=vat_rate_name, rate_ppm=vat_rate_ppm,
+            treatment=vat_treatment,
+            country_code=organisation_country(db, org_id),
+            issue_date=bill_date,
+            rate_name=vat_rate_name,
+            rate_ppm=vat_rate_ppm,
         )
         if vat_treatment is not None:
             worked_out = compute_vat(amount_minor, rate_ppm)
             if vat_minor and vat_minor != worked_out:
-                raise ValueError("the VAT entered doesn't match the rate chosen; leave it out and it is worked out from the rate")
+                raise ValueError(
+                    "the VAT entered doesn't match the rate chosen; leave it out and it is worked out from the rate"
+                )
             vat_minor = worked_out
     if wht_tax_code_id is not None:
         if wht_category is not None:
