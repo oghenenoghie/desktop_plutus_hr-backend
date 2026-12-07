@@ -193,7 +193,7 @@ def test_a_journal_posted_by_a_direct_receipt_points_to_direct_receipts() -> Non
         headers=headers,
         json={
             "category_type": "income",
-            "code": "INTEREST",
+            "code": "INC-001",
             "name": "Interest income",
             "chart_account_id": revenue["id"],
         },
