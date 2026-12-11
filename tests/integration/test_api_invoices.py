@@ -593,3 +593,35 @@ def test_invoice_receipt_rejects_overpayment_and_duplicate_reversal() -> None:
         json=body,
     )
     assert second.status_code == 400
+
+
+def test_concurrent_auto_numbered_invoices_assign_distinct_sequential_numbers() -> None:
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    headers, customer_id = _setup("invoice-autonumber-race@example.com")
+    workers = 8
+    barrier = Barrier(workers)
+
+    def _create_blank(idx: int) -> tuple[int, dict[str, object]]:
+        barrier.wait()
+        response = client.post(
+            "/api/v1/invoices",
+            headers=headers,
+            json={
+                "customer_id": customer_id,
+                "issue_date": "2026-09-01",
+                "due_date": "2026-09-30",
+                "revenue_account_code": "revenue",
+                "amount_minor": 10_000_00 + idx * 100,
+                "description": f"Concurrent invoice {idx}",
+            },
+        )
+        return response.status_code, response.json()
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        results = list(pool.map(_create_blank, range(workers)))
+
+    assert all(status == 201 for status, _ in results), results
+    numbers = sorted(str(body["invoice_number"]) for _, body in results)
+    assert numbers == [f"INV-{i:04d}" for i in range(1, workers + 1)]
